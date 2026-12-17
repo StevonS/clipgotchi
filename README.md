@@ -18,6 +18,10 @@ Clips are added from a phone over the player's own WiFi network: the phone conve
 
 Seeed XIAO ESP32-S3, Adafruit 3533 (0.96" 160×80 colour TFT with microSD), a small speaker driven through a transistor, five buttons, an 820 mAh LiPo and a slide switch. Full parts list and wiring: `Clipgotchi/README.md`.
 
+## Charging
+
+The board's charger isn't wired to the ESP32, so the player works out charging from the battery voltage and USB data: ⚡ while charging, **Full** when done. On a computer it shows at once; on a wall charger it takes about 2 minutes. Thresholds are in `Clipgotchi/config.h` (`CHG_*`).
+
 ## Building
 
 Arduino IDE with the ESP32 boards package (3.x). Board **XIAO_ESP32S3**, PSRAM **OPI PSRAM**, USB CDC On Boot **Enabled**, Partition Scheme **8M with spiffs (3MB APP/1.5MB SPIFFS)**. Libraries: Adafruit ST7735 and ST7789, Adafruit GFX, JPEGDEC.

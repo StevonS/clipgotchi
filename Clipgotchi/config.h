@@ -88,6 +88,10 @@
 #define SAG_PLAYBACK_MV  50
 #define MIN_UPDATE_PCT   30   // firmware updates need at least this much battery (or USB power)
 #define SAG_WIFI_MV      60
+// Charging is worked out from the battery voltage (see chargeDetect in the .ino):
+#define CHG_STEP_MV    20          // a jump this big between readings = plugged in or unplugged
+#define CHG_FULL_MV    4150        // at or above this and steady while plugged in = full
+#define CHG_RISE_MV    40          // how much the charger lifts the reading while charging
 
 // ---- WiFi upload -----------------------------------------------------------
 #define AP_PASS       "clips1234" // change me (8+ characters)

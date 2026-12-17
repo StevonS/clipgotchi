@@ -2,6 +2,13 @@
 
 The version shows in Serial Monitor, in **Settings → Version**, and at the bottom of the WiFi upload page. Each zip is named after its version, for example `Clipgotchi-v0.9.0.zip`.
 
+## v0.15.0
+- **Fixed compile error** "'enterSleep' / 'playClip' was not declared in this scope". The Arduino IDE's automatic function list missed them, so every function is now declared at the top of `Clipgotchi.ino` and the sketch no longer depends on the IDE guessing.
+- **Charging shown on the player.** A ⚡ appears next to the battery while it charges and the % reads **Full** when done; Settings → Battery shows "Chg 62%" or "Full". The WiFi page shows "⚡ 62%", "Charging, 62% (3.95 V)" or "Plugged in, full".
+- The board has no charging signal wired to the ESP32, so charging is worked out from the battery voltage (a jump when the cable goes in, then a steady climb) and from USB data when plugged into a computer. A computer is spotted instantly; a wall charger within about 2 minutes. Unplugging a full player is noticed once it drains a little.
+- While charging, the % no longer jumps up from the charger lifting the voltage, Battery saver and Low warning stay off, and the pet says "Yum, power!".
+- Battery test CSV has a 9th column, `charge` (0 on battery, 1 charging, 2 full). Tunable in `config.h`: `CHG_STEP_MV`, `CHG_FULL_MV`, `CHG_RISE_MV`.
+
 ## v0.14.1
 - The "new version" screen wraps its notes at word boundaries; the Battery test menu no longer has a Back row (BACK leaves it).
 - Online updates now look at `https://raw.githubusercontent.com/StevonS/clipgotchi/main/update.json`. They switch on once `update_key.h` has your public key (`python tools/make_update.py keygen`).

@@ -110,6 +110,146 @@ const uint16_t    DIFF_SECS[]     = { FUN_DECAY_S * 2, FUN_DECAY_S, FUN_DECAY_S 
 const char* const CLOCK_NAMES[]   = { "Off", "12 h", "24 h" };
 const uint8_t     LOW_WARN_PCT[]  = { 5, 10, 15, 20 };
 const char* const LOW_WARN_NAMES[] = { "5%", "10%", "15%", "20%" };
+// ---- Every function, declared up front ------------------------------------
+// The Arduino IDE normally adds these itself, but it can miss some (it did for
+// enterSleep and playClip), so they are all spelled out here. Default values
+// for parameters live only in these declarations.
+uint8_t limitVol(int v);
+uint32_t petLevel();
+uint8_t petTier();
+static void audioTick(void*);
+void audioBegin();
+void audioStart(uint8_t* buf, uint32_t len, uint32_t rate);
+void audioStop();
+void beep(uint16_t freq, uint16_t ms);
+void chirpClick();
+void chirpSelect();
+void chirpBack();
+void chirpPet();
+void chirpLevel();
+void chirpSleep();
+Btn readLadder();
+Btn rawBtn();
+Ev pollButtons();
+int battPct(int mv);
+void updateBattery();
+bool onUsbOnly();
+void loadState();
+void saveState();
+void petDecay();
+Mood petMood();
+String readFixed(const char* src, size_t n);
+void scanClips();
+void loadFavs();
+void saveFavs();
+int favCount();
+void sortClips();
+bool pickable(int i);
+int randomClip(int notThis = -1);
+int shuffleNext(int cur);
+int nextClip(int cur);
+bool clockSet();
+String clockText();
+void setClock(uint32_t epoch, int tz);
+bool saverOn();
+void push();
+void text(int x, int y, const String& s, uint16_t col);
+void chargeDetect(int comp, bool steady);
+bool charging();
+bool chargedFull();
+void drawBolt(int x, int y, uint16_t c);
+int batteryIcon(int x, int y);
+String battText();
+void drawBattery();
+void statusBar(const String& title);
+void homeBar(const String& name);
+String petTitle();
+void drawStar(int x, int y, uint16_t col);
+void showMessage(const String& a, const String& b, Mood m, uint16_t ms);
+String bubbleText();
+void drawHomePlain();
+void drawHome();
+uint32_t seekPreviewFrame(File& f, const ClipHeader& h);
+bool decodePreview(int idx);
+void drawClipPreview();
+void drawClips();
+String setValue(int i);
+void drawSettings();
+void applyRotation();
+void changeSetting(int i);
+void soundTest();
+bool petRowOk(const String& r);
+uint16_t hexColour(const String& h);
+String applyCustomPet(const String& txt);
+void loadCustomPet();
+String htmlEsc(const String& s);
+bool safeName(String n, String& out);
+String jsonEsc(const String& s);
+String jsonList(const char* const* a, int n);
+void handleRoot();
+void handleState();
+uint8_t argU8(const char* k, uint8_t cur, uint8_t maxV);
+void handleSettings();
+void handleTime();
+void handleThumb();
+void handleFav();
+void handleWifiPass();
+void handleErase();
+void handleBattLogs();
+bool battLogName(String& out);
+void handleBattLog();
+void handleBattLogDelete();
+void handleScan();
+void handleHomeWifi();
+void handleHomeWifiForget();
+void handleResetSettings();
+void handlePetSave();
+void handlePetDelete();
+void handleSound();
+void handleFinish();
+void handleUpload();
+void drawUpdateScreen(int pct, const String& line);
+void fwFail(const String& why);
+void fwScan(const uint8_t* b, size_t n);
+void handleUpdateUpload();
+void handleUpdateDone();
+void uploadDone();
+void handleDelete();
+void handleCaptive();
+String wifiEscape(const String& s);
+void wifiStart();
+void wifiStop();
+int drawQR(const QRCode& q, int x, int y, int scale);
+void drawWifi();
+String btElapsed(uint32_t ms);
+void btWriteRow();
+bool btStart(uint8_t mode);
+bool btTick();
+void btFinish(const char* why);
+void drawBtMenu();
+void drawBtRun();
+void btPlayLoop();
+bool otaConfigured();
+void otaScreen(const String& a, const String& b, const String& foot = "");
+void otaSay(const String& a, const String& b, Mood m);
+String manifestField(const String& j, const char* key);
+bool homeConnect();
+void homeDisconnect();
+bool httpGet(HTTPClient& http, WiFiClientSecure& c, const String& url);
+String otaInstall(const String& url, uint32_t size, const String& sha, const String& sig, const String& ver);
+void onlineUpdate();
+void setupBar();
+void drawSetup();
+void finishSetup();
+void setupInput(Ev e);
+int jpegDrawCb(JPEGDRAW* d);
+void buildPalette();
+void applyQuality();
+void drawPlayerOverlay(const Clip& c, uint32_t startedAt, uint32_t volUntil, bool paused);
+PlayRes playClip(int idx, bool reward = true);
+void playFrom(int idx, Page backTo);
+void enterSleep();
+
 uint8_t limitVol(int v) { return v < 0 ? 0 : (v > S.maxVol ? S.maxVol : v); }
 
 // -------------------------------------------------------------------- pet ---
@@ -296,6 +436,63 @@ int downCount = 0, upCount = 0, quietReadings = 0;
 uint8_t lastBusy = 0xFF;
 bool firstReading = true;
 
+// ---- Charging, worked out ----------------------------------------------------
+// The XIAO doesn't wire USB power or the charger's status to a pin we can read,
+// so this is inferred:
+//  - plugged into a computer: the S3's own USB says so straight away;
+//  - plug in / unplug: the voltage jumps by CHG_STEP_MV between readings;
+//  - charging: the voltage climbs over a 2-minute window (on battery alone a
+//    running player's voltage never rises);
+//  - full: CHG_FULL_MV or more and holding steady for 2 minutes while charging;
+//    it then stays "full" until the voltage clearly changes (unplugging a full
+//    player is only noticed once it has drained a little).
+// A wall charger takes a minute or two to be noticed. Readings taken while
+// playback or WiFi start or stop are ignored, because their load moves the voltage too.
+enum ChargeState : uint8_t { CH_NONE, CH_CHARGING, CH_FULL };
+ChargeState chargeState = CH_NONE;
+bool usbData = false;
+int chgHist[24], chgN = 0, chgI = 0, lastComp = 0;
+
+template <class T> auto usbHostImpl(T& s, int) -> decltype(s.isConnected(), bool()) { return s.isConnected(); }
+template <class T> bool usbHostImpl(T&, long) { return false; }
+bool usbHostConnected() { return usbHostImpl(Serial, 0); }      // false where the core can't tell
+
+void chargeDetect(int comp, bool steady) {
+  usbData = usbHostConnected();
+  static int flat = 0;
+  if (!steady) { chgN = 0; chgI = 0; lastComp = comp; flat = 0; return; }   // load just changed: start over
+  int step = lastComp ? comp - lastComp : 0;
+  lastComp = comp;
+  chgHist[chgI] = comp; chgI = (chgI + 1) % 24; if (chgN < 24) chgN++;
+  // Trend: the newest 30 s against the oldest 30 s of the last 2 minutes, averaged so noise can't flip it.
+  int slope = 0;
+  if (chgN == 24) {
+    long newest = 0, oldest = 0;
+    for (int k = 0; k < 6; k++) { newest += chgHist[(chgI + 23 - k) % 24]; oldest += chgHist[(chgI + k) % 24]; }
+    slope = (int)((newest - oldest) / 6);
+  }
+  ChargeState was = chargeState;
+  switch (chargeState) {
+    case CH_NONE:
+      if (step >= CHG_STEP_MV || (chgN == 24 && slope >= 8)) chargeState = CH_CHARGING;
+      break;
+    case CH_CHARGING:
+      if (!usbData && (step <= -CHG_STEP_MV || (chgN == 24 && slope <= -8))) { chargeState = CH_NONE; break; }
+      flat = (comp >= CHG_FULL_MV && chgN == 24 && abs(slope) <= 4) ? flat + 1 : 0;
+      if (flat >= 24) chargeState = CH_FULL;                     // 2 minutes at the top, not climbing
+      break;
+    case CH_FULL:                                                 // sticks until something clearly changes
+      if (step >= CHG_STEP_MV) chargeState = CH_CHARGING;         // the charger topped up again
+      else if (!usbData && comp < CHG_FULL_MV - 60) chargeState = CH_NONE;   // drained well below full: unplugged
+      break;
+  }
+  if (usbData && chargeState == CH_NONE) chargeState = comp >= CHG_FULL_MV ? CH_FULL : CH_CHARGING;
+  if (chargeState != CH_CHARGING) flat = 0;
+  if (chargeState != was) Serial.printf("Battery: %s (%d mV)\n", chargeState == CH_CHARGING ? "charging" : chargeState == CH_FULL ? "plugged in, full" : "on battery", comp);
+}
+bool charging() { return chargeState == CH_CHARGING; }
+bool chargedFull() { return chargeState == CH_FULL; }
+
 void updateBattery() {
   lastBatt = millis();
 #if !HAS_BATTERY_SENSE
@@ -314,6 +511,8 @@ void updateBattery() {
   quietReadings = busyNow != lastBusy ? 0 : quietReadings + 1;
   lastBusy = busyNow;
   int comp = raw + (aRun ? SAG_PLAYBACK_MV : 0) + (wifiOn ? SAG_WIFI_MV : 0);
+  chargeDetect(comp, quietReadings > 0);
+  if (charging()) comp -= CHG_RISE_MV;               // the charger lifts the reading; take that back off
 
   if (rtcFiltMv < NO_BATT_MV) rtcFiltMv = comp;                       // very first reading
   else if (firstReading && comp > rtcFiltMv + 60) {                    // charged while asleep
@@ -324,7 +523,12 @@ void updateBattery() {
 
   int target = battPct(bMv);
   if (rtcShownPct < 0) rtcShownPct = target;
-  else {
+  else if (chargeState != CH_NONE) {                 // on a charger: climb smoothly, never drop
+    static int chargeTicks = 0;
+    int goal = chargedFull() ? 100 : min(target, 99);
+    if (goal > rtcShownPct && ++chargeTicks >= (chargedFull() ? 1 : 6)) { rtcShownPct++; chargeTicks = 0; }
+    downCount = upCount = 0;
+  } else {
     bool settled = quietReadings >= 24 && !busyNow;                    // 2 quiet minutes
     int gap = rtcShownPct - target;
     downCount = gap >= 2 ? downCount + 1 : 0;
@@ -333,7 +537,7 @@ void updateBattery() {
     if (upCount >= 12 && rtcShownPct < 100) { rtcShownPct++; upCount = 0; }   // charging on USB
   }
   bPct = rtcShownPct;
-  if (bMv < LOW_BATT_MV) lowCount++; else lowCount = 0;
+  if (bMv < LOW_BATT_MV && chargeState == CH_NONE) lowCount++; else lowCount = 0;
 }
 bool onUsbOnly() { return bMv < NO_BATT_MV; }
 
@@ -498,7 +702,7 @@ void sortClips() {
 bool pickable(int i) { return !S.favOnly || favCount() == 0 || clips[i].fav; }
 
 std::vector<int> shuffleBag;
-int randomClip(int notThis = -1) {
+int randomClip(int notThis) {
   std::vector<int> c;
   for (int i = 0; i < (int)clips.size(); i++) if (pickable(i) && i != notThis) c.push_back(i);
   if (c.empty()) return clips.empty() ? -1 : (notThis >= 0 ? notThis : 0);
@@ -547,7 +751,7 @@ void setClock(uint32_t epoch, int tz) {
   saveState();
 }
 
-bool saverOn() { return S.saver && !onUsbOnly() && bPct < 20; }
+bool saverOn() { return S.saver && !onUsbOnly() && chargeState == CH_NONE && bPct < 20; }
 
 // ============================================================== drawing ======
 void push() {
@@ -561,15 +765,25 @@ void text(int x, int y, const String& s, uint16_t col) {
   cv.setTextColor(col); cv.setCursor(x, y); cv.print(s);
 }
 
-void drawBattery() {
-  int x = 141, y = 2;
-  if (onUsbOnly()) { text(130, 1, "USB", C_DIM); return; }
-  uint16_t col = bPct < 20 ? C_BAD : C_SEL;
+void drawBolt(int x, int y, uint16_t c) {           // 5x8 lightning bolt
+  static const char* R[8] = { "..XX.", ".XX..", "XX...", "XXXX.", ".XXXX", "..XX.", ".XX..", "XX..." };
+  for (int r = 0; r < 8; r++) for (int i = 0; i < 5; i++) if (R[r][i] == 'X') cv.drawPixel(x + i, y + r, c);
+}
+// The battery icon at x (12-wide fill), with a bolt while charging. Returns the left edge used.
+int batteryIcon(int x, int y) {
+  uint16_t col = chargeState != CH_NONE ? C_SEL : bPct < 20 ? C_BAD : C_SEL;
   cv.drawRect(x, y, 14, 7, C_DIM);
   cv.fillRect(x + 14, y + 2, 2, 3, C_DIM);
   cv.fillRect(x + 1, y + 1, bPct * 12 / 100, 5, col);
-  String p = String(bPct) + "%";
-  text(x - 3 - p.length() * 6, 1, p, C_DIM);
+  if (charging()) { drawBolt(x - 7, y - 1, C_ACC); return x - 7; }
+  return x;
+}
+String battText() { return chargedFull() ? String("Full") : String(bPct) + "%"; }
+void drawBattery() {
+  if (onUsbOnly()) { text(130, 1, "USB", C_DIM); return; }
+  int left = batteryIcon(141, 2);
+  String p = battText();
+  text(left - 3 - p.length() * 6, 1, p, chargeState != CH_NONE ? C_ACC : C_DIM);
 }
 
 void statusBar(const String& title) {
@@ -583,11 +797,9 @@ void homeBar(const String& name) {
   if (!clk.length()) { statusBar(name); return; }
   cv.fillRect(0, 0, SCREEN_W, 10, C_PANEL);
   text(3, 1, name.length() > 12 ? name.substring(0, 12) : name, C_TEXT);
-  text(138 - clk.length() * 6, 1, clk, C_ACC);
+  text((charging() ? 131 : 138) - clk.length() * 6, 1, clk, C_ACC);
   if (onUsbOnly()) { text(141, 1, "~", C_DIM); return; }
-  int x = 141, y = 2;
-  cv.drawRect(x, y, 14, 7, C_DIM); cv.fillRect(x + 14, y + 2, 2, 3, C_DIM);
-  cv.fillRect(x + 1, y + 1, bPct * 12 / 100, 5, bPct < 20 ? C_BAD : C_SEL);
+  batteryIcon(141, 2);
 }
 String petTitle() { return S.petName.length() ? S.petName : String(petDef(g_petChar).name); }
 
@@ -659,7 +871,7 @@ void drawHome() {
     text(x, 14, "Lv " + String(petLevel()) + "  XP " + String(pet.xp), C_TEXT);
     text(x, 26, "Watched " + String(pet.watched), C_TEXT);
     text(x, 38, "Clips " + String(clips.size()), C_TEXT);
-    text(x, 50, onUsbOnly() ? String("On USB") : String(bPct) + "%  " + String(bMv / 1000.0f, 2) + " V" + (saverOn() ? " S" : ""), C_DIM);
+    text(x, 50, onUsbOnly() ? String("On USB") : battText() + "  " + String(bMv / 1000.0f, 2) + " V" + (charging() ? " chg" : saverOn() ? " S" : ""), C_DIM);
   } else {
     text(x, 14, "Lv " + String(petLevel()), C_ACC);
     for (int i = 0; i < 5; i++)
@@ -829,7 +1041,7 @@ String setValue(int i) {
 #if BATTERY_TEST
     case SI_BTEST:    return "Open >";
 #endif
-    case SI_BATT:     return onUsbOnly() ? String("USB") : String(bPct) + "%";
+    case SI_BATT:     return onUsbOnly() ? String("USB") : chargedFull() ? String("Full") : charging() ? String("Chg ") + bPct + "%" : String(bPct) + "%";
     case SI_SD:       return sdFreeText.length() ? sdFreeText : String("...");
     case SI_RESET:    return resetArmedUntil > millis() && resetWhich == SI_RESET ? "Sure? OK" : ">";
     case SI_SHIPRESET: return resetArmedUntil > millis() && resetWhich == SI_SHIPRESET ? "Sure? OK" : ">";
@@ -1053,7 +1265,8 @@ void handleState() {
   wifiLastReq = millis();
   String j; j.reserve(3000);
   j += "{\"version\":" + jsonEsc(FW_VERSION);
-  j += ",\"battery\":{\"pct\":" + String(bPct) + ",\"mv\":" + String(bMv) + ",\"usb\":" + String(onUsbOnly() ? "true" : "false") + "}";
+  j += ",\"battery\":{\"pct\":" + String(bPct) + ",\"mv\":" + String(bMv) + ",\"usb\":" + String(onUsbOnly() ? "true" : "false") +
+       ",\"charging\":" + String(charging() ? "true" : "false") + ",\"full\":" + String(chargedFull() ? "true" : "false") + "}";
   j += ",\"sd\":";
   if (sdOk) j += "{\"total\":" + String((double)SD.totalBytes(), 0) + ",\"used\":" + String((double)SD.usedBytes(), 0) + "}";
   else j += "null";
@@ -1602,9 +1815,9 @@ String btElapsed(uint32_t ms) {
 }
 void btWriteRow() {
   if (!bt.f) return;
-  bt.f.printf("%lu,%lu,%d,%d,%d,%d,%u,%d\n", (unsigned long)((millis() - bt.startMs) / 1000),
+  bt.f.printf("%lu,%lu,%d,%d,%d,%d,%u,%d,%d\n", (unsigned long)((millis() - bt.startMs) / 1000),
               (unsigned long)(clockSet() ? time(nullptr) : 0), bRawMv, bMv, bPct, onUsbOnly() ? 1 : 0,
-              (unsigned)bt.clipsPlayed, aRun ? 1 : 0);
+              (unsigned)bt.clipsPlayed, aRun ? 1 : 0, (int)chargeState);
   bt.f.flush();
   bt.rows++;
 }
@@ -1625,7 +1838,7 @@ bool btStart(uint8_t mode) {
   bt.startPct = bPct; bt.startMv = bMv; bt.endReason = "";
   bt.f.printf("# Clipgotchi battery test,mode=%s,fw=%s,volume=%u,quality=%u", BT_SHORT[mode], FW_VERSION, S.volume, S.quality);
   if (mode == BT_SHIP) bt.f.printf(",target=%u", BT_SHIP_PCT[bt.shipIdx]);
-  bt.f.print("\nt_s,unix,raw_mv,mv,pct,usb,clips,audio\n");
+  bt.f.print("\nt_s,unix,raw_mv,mv,pct,usb,clips,audio,charge\n");   // charge: 0 battery, 1 charging, 2 full
   btWriteRow(); bt.lastLog = millis();
   Serial.printf("Battery test: %s started, logging to %s\n", BT_NAMES[mode], nm);
   return true;
@@ -1639,7 +1852,7 @@ bool btTick() {
   if (bt.mode != BT_CHARGE && bMv > 0 && bMv < BT_CUTOFF_MV) { bt.endReason = "empty"; return true; }
   if (bt.mode == BT_SHIP && bPct <= BT_SHIP_PCT[bt.shipIdx]) { bt.endReason = "ship level reached"; return true; }
   if (bt.mode == BT_CHARGE) {                          // full: held at the top for BT_FULL_MINS
-    if (bMv >= 4150) { if (!bt.fullSince) bt.fullSince = millis(); }
+    if (bMv >= 4150 || chargedFull()) { if (!bt.fullSince) bt.fullSince = millis(); }
     else bt.fullSince = 0;
     if (bt.fullSince && millis() - bt.fullSince > BT_FULL_MINS * 60000UL) { bt.endReason = "full"; return true; }
   }
@@ -1740,7 +1953,7 @@ bool otaConfigured() {
   return strlen(UPDATE_PUBKEY_PEM) > 0 && strncmp(UPDATE_MANIFEST_URL, "https://", 8) == 0 && !strstr(UPDATE_MANIFEST_URL, "YOUR_");
 }
 
-void otaScreen(const String& a, const String& b, const String& foot = "") {
+void otaScreen(const String& a, const String& b, const String& foot) {
   cv.fillScreen(C_BG);
   statusBar("Update online");
   drawPet(cv, 6, 18, 3, MOOD_OK, false, petTier());
@@ -2097,7 +2310,7 @@ void drawPlayerOverlay(const Clip& c, uint32_t startedAt, uint32_t volUntil, boo
   }
 }
 
-PlayRes playClip(int idx, bool reward = true) {
+PlayRes playClip(int idx, bool reward) {
   if (idx < 0 || idx >= (int)clips.size()) return PR_EXIT;
   Clip& c = clips[idx];
   File f = SD.open(c.path);
@@ -2324,6 +2537,7 @@ void setup() {
     Serial.printf("Reset:   %s\n", why);
   }
   Serial.printf("Marker:  %s\n", FW_MARKER);       // also keeps the marker in the firmware file
+  Serial.printf("USB:     %s\n", usbHostConnected() ? "connected to a computer" : "no computer seen (a wall charger is noticed from the battery voltage)");
   Serial.printf("Online:  %s\n", !otaConfigured() ? "updates off (no signing key or manifest URL set)"
                                  : S.homeSsid.length() ? ("ready, home WiFi " + S.homeSsid).c_str() : "ready, no home WiFi saved yet");
   {

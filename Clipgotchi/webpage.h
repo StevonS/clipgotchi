@@ -140,8 +140,8 @@ const hex=c=>'#'+c.replace('#','');
 async function load(){
   try{state=await fetch('/api/state',{cache:'no-store'}).then(r=>r.json())}catch(e){toast('Could not reach the player');return}
   state.pets.forEach(p=>p.colours=p.colours.map(hex));
-  const b=state.battery;$('bat').textContent=b.usb?'USB':b.pct+'%';
-  $('d-bat').textContent=b.usb?'On USB power':b.pct+'%  ('+(b.mv/1000).toFixed(2)+' V)';
+  const b=state.battery,bt=b.usb?'USB':b.full?'Full':(b.charging?'⚡ ':'')+b.pct+'%';$('bat').textContent=bt;
+  $('d-bat').textContent=b.usb?'On USB power':b.full?'Plugged in, full':(b.charging?'Charging, ':'')+b.pct+'%  ('+(b.mv/1000).toFixed(2)+' V)';
   if(state.sd){const t=state.sd.total,u=state.sd.used;$('d-sd').textContent=((t-u)/1e9).toFixed(1)+' GB free of '+(t/1e9).toFixed(1)+' GB';$('d-sdbar').style.width=(100*u/t).toFixed(1)+'%'}
   else $('d-sd').textContent='No SD card';
   const pt=state.pet;$('d-pet').textContent='Level '+pt.level+', fun '+pt.fun+'%, '+pt.watched+' clips watched';
@@ -616,6 +616,6 @@ $('erase').onclick=async()=>{if(!confirm('Erase ALL clips from the player? This 
   try{$('est').textContent=await post('/api/erase','')}catch(e){$('est').textContent=e.message}load()};
 $('rsets').onclick=async()=>{if(!confirm('Put every setting back to how it shipped?'))return;
   try{$('est').textContent=await post('/api/reset-settings','')}catch(e){$('est').textContent=e.message}load()};
-const pollT=setInterval(()=>{if(!$('go'))return clearInterval(pollT);if(!document.hidden&&!$('go').disabled)fetch('/api/state',{cache:'no-store'}).then(r=>r.json()).then(s=>{const b=s.battery;$('bat').textContent=b.usb?'USB':b.pct+'%'}).catch(()=>{})},30000);
+const pollT=setInterval(()=>{if(!$('go'))return clearInterval(pollT);if(!document.hidden&&!$('go').disabled)fetch('/api/state',{cache:'no-store'}).then(r=>r.json()).then(s=>{const b=s.battery;$('bat').textContent=b.usb?'USB':b.full?'Full':(b.charging?'⚡ ':'')+b.pct+'%'}).catch(()=>{})},30000);
 }
 </script></body></html>)HTML";

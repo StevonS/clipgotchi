@@ -2,6 +2,9 @@
 
 The version shows in Serial Monitor, in **Settings → Version**, and at the bottom of the WiFi upload page. Each zip is named after its version, for example `Clipgotchi-v0.9.0.zip`.
 
+## v0.15.1
+- **Fixed compile error** "'s' was not declared in this scope" (line 456). The Arduino IDE copied a template function's declaration incorrectly; the USB check now lives in its own file, `usb_detect.h`, which the IDE leaves alone.
+
 ## v0.15.0
 - **Fixed compile error** "'enterSleep' / 'playClip' was not declared in this scope". The Arduino IDE's automatic function list missed them, so every function is now declared at the top of `Clipgotchi.ino` and the sketch no longer depends on the IDE guessing.
 - **Charging shown on the player.** A ⚡ appears next to the battery while it charges and the % reads **Full** when done; Settings → Battery shows "Chg 62%" or "Full". The WiFi page shows "⚡ 62%", "Charging, 62% (3.95 V)" or "Plugged in, full".

@@ -18,6 +18,7 @@
 #include <WiFiClientSecure.h>
 #include "ota_verify.h"
 #include "update_key.h"
+#include "usb_detect.h"          // usbHostConnected()
 #include <Adafruit_GFX.h>
 #include <Adafruit_ST7735.h>
 #include <JPEGDEC.h>
@@ -160,6 +161,7 @@ bool chargedFull();
 void drawBolt(int x, int y, uint16_t c);
 int batteryIcon(int x, int y);
 String battText();
+const char* onOff(uint8_t v);
 void drawBattery();
 void statusBar(const String& title);
 void homeBar(const String& name);
@@ -453,9 +455,6 @@ ChargeState chargeState = CH_NONE;
 bool usbData = false;
 int chgHist[24], chgN = 0, chgI = 0, lastComp = 0;
 
-template <class T> auto usbHostImpl(T& s, int) -> decltype(s.isConnected(), bool()) { return s.isConnected(); }
-template <class T> bool usbHostImpl(T&, long) { return false; }
-bool usbHostConnected() { return usbHostImpl(Serial, 0); }      // false where the core can't tell
 
 void chargeDetect(int comp, bool steady) {
   usbData = usbHostConnected();

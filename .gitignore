@@ -1,0 +1,15 @@
+# Your update signing key: SECRET. Never commit it.
+*.pem
+update_signing_key.pem
+
+# Arduino build output and exported binaries (attach .bin files to GitHub Releases instead)
+build/
+*.bin
+*.elf
+*.map
+
+# Python and OS clutter
+__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db

@@ -2,6 +2,10 @@
 
 The version shows in Serial Monitor, in **Settings → Version**, and at the bottom of the WiFi upload page. Each zip is named after its version, for example `Clipgotchi-v0.9.0.zip`.
 
+## v0.16.0
+- **Online updates no longer need a signing key.** The player now checks GitHub's HTTPS certificate (using the Mozilla certificate list built into the ESP32 core) instead of a signature, so there's no keygen step and nothing secret to back up. The SHA-256, size, Clipgotchi marker and version checks stay. Keep two-factor sign-in on the GitHub account.
+- `update_key.h` is gone; `tools/make_update.py release` needs only Python 3 (no `cryptography` package), and `keygen` is removed.
+
 ## v0.15.1
 - **Fixed compile error** "'s' was not declared in this scope" (line 456). The Arduino IDE copied a template function's declaration incorrectly; the USB check now lives in its own file, `usb_detect.h`, which the IDE leaves alone.
 

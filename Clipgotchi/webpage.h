@@ -88,7 +88,7 @@ progress{width:100%;height:10px}.bar{height:10px;background:#10131a;border-radiu
 <section class=card><h2>Home WiFi, for online updates</h2>
 <p id=hw-off hidden><small>Online updates aren't set up in this player's firmware. The other ways to update still work.</small></p>
 <div id=hw-on>
-<p><small>Saved here, the player can join your home WiFi to fetch new versions: <b>Settings › Update online</b>. Updates must carry the maker's signature, or the player won't install them.</small></p>
+<p><small>Saved here, the player can join your home WiFi to fetch new versions: <b>Settings › Update online</b>. Updates only come from the maker's GitHub, over a checked secure connection.</small></p>
 <p id=hw-cur class=dim></p>
 <div class=g2><label>Network<select id=hw-list><option value="">Tap Find networks</option></select></label><label>Or type its name<input id=hw-ssid maxlength=32 autocomplete=off></label></div>
 <p><label class=dim style="display:flex;flex-direction:column;gap:4px;font-size:14px">Password<input id=hw-pass type=password maxlength=63 autocomplete=off></label></p>

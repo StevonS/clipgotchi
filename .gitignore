@@ -1,4 +1,4 @@
-# Your update signing key: SECRET. Never commit it.
+# Private keys, never committed
 *.pem
 update_signing_key.pem
 

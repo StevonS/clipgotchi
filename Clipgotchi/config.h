@@ -103,8 +103,8 @@
 
 // ---- Online updates (Settings > Update online) ------------------------------
 // Where the player looks for new versions: update.json from tools/make_update.py,
-// published somewhere public, e.g. your GitHub repo's raw file. Online updates
-// stay off until this is set AND update_key.h has your public key (see README 8b).
+// published somewhere public over https, e.g. your GitHub repo's raw file.
+// Online updates stay off until this is set (see README 8b).
 #define UPDATE_MANIFEST_URL "https://raw.githubusercontent.com/StevonS/clipgotchi/main/update.json"
 
 // ---- Pet -------------------------------------------------------------------

@@ -10,7 +10,7 @@ Clips are added from a phone over the player's own WiFi network: the phone conve
 |---|---|
 | `Clipgotchi/` | The Arduino sketch: open `Clipgotchi.ino` in the Arduino IDE. Its `README.md` covers parts, wiring, setup, controls and every feature. |
 | `Clipgotchi/tools/make_clip.py` | Converts videos to `.tclp` clips on a computer (the WiFi page does this on a phone too). |
-| `Clipgotchi/tools/make_update.py` | Makes the update signing key (once) and signs each release. |
+| `Clipgotchi/tools/make_update.py` | Writes `update.json` for each release. |
 | `Clipgotchi/tools/pets.py` | Generates the built-in pets in `pet.h`. |
 | `update.json` | Appears here with the first release: the players read it to find new versions. |
 
@@ -30,7 +30,7 @@ Arduino IDE with the ESP32 boards package (3.x). Board **XIAO_ESP32S3**, PSRAM *
 
 Players can be updated three ways: by USB, by uploading a `.bin` on the WiFi page, or **online**, over the owner's home WiFi, from this repository's releases.
 
-Online updates must be signed with the maker's private key. The public key is built into the firmware (`update_key.h`); the private key never goes in this repository (`.gitignore` blocks `*.pem`). A player refuses any download whose signature, checksum or version doesn't check out, so nothing unsigned can be installed even over a tampered connection.
+Online updates are downloaded over HTTPS with the server's certificate checked, so they can only come from this repository. Each `update.json` also carries the firmware's SHA-256, size and version, which the player checks before installing. Keep two-factor sign-in on the GitHub account, since whoever controls the repository controls updates.
 
 ### Publishing a release
 

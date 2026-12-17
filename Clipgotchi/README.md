@@ -199,23 +199,17 @@ For when a player is already with a friend and needs a fix.
 
 A third way to update, on top of USB and the WiFi page's update box (both still work). Your friend saves their home WiFi once on the WiFi page (**Device › Home WiFi**); after that **Settings › Update online** joins it, checks for a newer version, shows what's new and, after they press OK, downloads and installs it.
 
-**Safety:** every online update is **signed** with a private key that only you have. The player installs a download only if its signature checks out against your public key (built into the firmware), its SHA-256 matches, it's a Clipgotchi app image of the version announced, and the battery is 30%+ or on USB. Otherwise nothing changes and the old firmware stays. Because the signature is what's trusted, a tampered connection can't push anything.
+**Safety:** the player only downloads over HTTPS from servers with a real certificate (checked against the Mozilla certificate list built into the ESP32 core), so updates can only come from GitHub, not from a fake WiFi network or website. It then installs a download only if its SHA-256 matches `update.json`, it's a Clipgotchi app image of the version announced, and the battery is 30%+ or on USB. Otherwise nothing changes and the old firmware stays. Whoever controls the GitHub repository controls updates, so **keep two-factor sign-in on that GitHub account**.
 
 ### One-time setup (you)
 
-1. `pip install cryptography`
-2. In the Clipgotchi folder: `python tools/make_update.py keygen`
-   - This creates `tools/update_signing_key.pem`. It is **secret**: back it up (a USB stick, a password manager), and never commit or share it. It's listed in `tools/.gitignore`.
-   - It writes your public key into `update_key.h`.
-   - **If you lose the key,** players can't take online updates any more until they're re-flashed by USB with a new one.
-3. The releases live in the public GitHub repository **StevonS/clipgotchi**, and `UPDATE_MANIFEST_URL` in `config.h` already points at its `update.json`.
-4. Flash every player by USB with these files (OTA partition scheme, section 2). The start-up report then says `Online:  ready`.
+Nothing to make. `UPDATE_MANIFEST_URL` in `config.h` already points at `update.json` in **StevonS/clipgotchi**. Flash every player by USB with the OTA partition scheme (section 2); the start-up report then says `Online:  ready`.
 
 ### Each new version (you)
 
 1. Raise `FW_VERSION` in `version.h`, then **Sketch › Export Compiled Binary**.
 2. On GitHub (github.com/StevonS/clipgotchi): **Releases › Draft a new release**, tag it `v0.14.1` (say), attach `Clipgotchi.ino.bin` from the `build/...` folder, and publish. Copy the file's download link.
-3. Sign it:
+3. Make the update info (needs only Python 3):
    `python tools/make_update.py release build/esp32.esp32.XIAO_ESP32S3/Clipgotchi.ino.bin --url <that link> --notes "What's new, in one line"`
    It refuses the wrong file, or a file whose version doesn't match.
 4. Commit the new `update.json` to the repository's main branch. Players see it within about 5 minutes (GitHub caches the raw file).
@@ -225,5 +219,5 @@ To test, update your own player first. If a version turns out broken, publish a 
 ### Notes
 
 - The home WiFi password is stored on the player. *Forget* on the Device tab erases it, and *Reset settings* keeps it.
-- Online updates are off until both `update_key.h` has a key and `UPDATE_MANIFEST_URL` is set. Until then the row says *Off*.
+- Online updates are off until `UPDATE_MANIFEST_URL` is set. Until then the row says *Off*.
 - Home WiFi must be 2.4 GHz (the ESP32 can't use 5 GHz).

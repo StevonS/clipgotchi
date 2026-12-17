@@ -17,7 +17,6 @@
 #include <HTTPClient.h>
 #include <WiFiClientSecure.h>
 #include "ota_verify.h"
-#include "update_key.h"
 #include "usb_detect.h"          // usbHostConnected()
 #include <Adafruit_GFX.h>
 #include <Adafruit_ST7735.h>
@@ -238,7 +237,7 @@ String manifestField(const String& j, const char* key);
 bool homeConnect();
 void homeDisconnect();
 bool httpGet(HTTPClient& http, WiFiClientSecure& c, const String& url);
-String otaInstall(const String& url, uint32_t size, const String& sha, const String& sig, const String& ver);
+String otaInstall(const String& url, uint32_t size, const String& sha, const String& ver);
 void onlineUpdate();
 void setupBar();
 void drawSetup();
@@ -1941,15 +1940,16 @@ void btPlayLoop() {
 // ======================================================== online update ======
 // Settings > Update online: joins the owner's home WiFi, reads a small manifest
 // (UPDATE_MANIFEST_URL, made by tools/make_update.py), and if there's a newer
-// version asks before downloading it. Nothing is installed unless:
-//   - it's an app image with a Clipgotchi marker of the version the manifest names,
-//   - its SHA-256 matches the manifest, and
-//   - the manifest's signature over it checks out against UPDATE_PUBKEY_PEM.
-// The connection itself isn't trusted (the signature is what's trusted), so a
-// tampered download is refused just like a wrong file. The old firmware stays
-// until all of that has passed.
+// version asks before downloading it.
+// Trust comes from HTTPS: every connection checks the server's certificate
+// against the Mozilla list built into the ESP32 core, so the manifest and the
+// firmware can only come from the real GitHub (anyone who controls the repo
+// controls updates; keep two-factor sign-in on that account). On top of that,
+// nothing is installed unless it's an app image with a Clipgotchi marker of the
+// version the manifest names and its SHA-256 matches the manifest. The old
+// firmware stays until all of that has passed.
 bool otaConfigured() {
-  return strlen(UPDATE_PUBKEY_PEM) > 0 && strncmp(UPDATE_MANIFEST_URL, "https://", 8) == 0 && !strstr(UPDATE_MANIFEST_URL, "YOUR_");
+  return strncmp(UPDATE_MANIFEST_URL, "https://", 8) == 0 && !strstr(UPDATE_MANIFEST_URL, "YOUR_");
 }
 
 void otaScreen(const String& a, const String& b, const String& foot) {
@@ -1993,7 +1993,7 @@ bool homeConnect() {
 void homeDisconnect() { WiFi.disconnect(true); WiFi.mode(WIFI_OFF); }
 
 bool httpGet(HTTPClient& http, WiFiClientSecure& c, const String& url) {
-  c.setInsecure();                                     // see above: the signature is what's trusted
+  c.useBuiltinCACertBundle();                          // only a server with a real certificate (see above)
   c.setTimeout(15000);
   http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);   // GitHub release links redirect
   http.setTimeout(15000);
@@ -2004,7 +2004,7 @@ bool httpGet(HTTPClient& http, WiFiClientSecure& c, const String& url) {
 }
 
 // Downloads, checks and installs. Returns "" on success, or what went wrong.
-String otaInstall(const String& url, uint32_t size, const String& sha, const String& sig, const String& ver) {
+String otaInstall(const String& url, uint32_t size, const String& sha, const String& ver) {
   WiFiClientSecure c; HTTPClient http;
   if (!httpGet(http, c, url)) return "couldn't download it";
   int len = http.getSize();
@@ -2046,7 +2046,6 @@ String otaInstall(const String& url, uint32_t size, const String& sha, const Str
   if (err.isEmpty()) {
     hashToHex(hash, hex);
     if (!sha.equalsIgnoreCase(hex)) err = "the file didn't match (damaged?)";
-    else if (!verifyUpdateSignature(hash, sig.c_str(), UPDATE_PUBKEY_PEM)) err = "the signature didn't check out";
     else if (!fwFoundMarker || fwNewVer != ver) err = "that isn't the right Clipgotchi firmware";
   }
   if (!err.isEmpty()) { Update.abort(); return err; }
@@ -2063,9 +2062,9 @@ void onlineUpdate() {
   WiFiClientSecure c; HTTPClient http; String man;
   if (httpGet(http, c, UPDATE_MANIFEST_URL)) { man = http.getString(); http.end(); }
   String ver = manifestField(man, "version"), url = manifestField(man, "url"), sha = manifestField(man, "sha256"),
-         sig = manifestField(man, "sig"), notes = manifestField(man, "notes");
+         notes = manifestField(man, "notes");
   uint32_t size = (uint32_t)manifestField(man, "size").toInt();
-  if (!ver.length() || !url.startsWith("https://") || sha.length() != 64 || !sig.length() || !size) {
+  if (!ver.length() || !url.startsWith("https://") || sha.length() != 64 || !size) {
     homeDisconnect(); otaSay("Couldn't reach", "the update info", MOOD_SAD); return;
   }
   Serial.printf("Update: online v%s, this is v%s\n", ver.c_str(), FW_VERSION);
@@ -2097,7 +2096,7 @@ void onlineUpdate() {
 
   audioStop();
   drawUpdateScreen(0, "Downloading...");
-  String err = otaInstall(url, size, sha, sig, ver);
+  String err = otaInstall(url, size, sha, ver);
   homeDisconnect();
   if (err.length()) {
     Serial.println("Update: FAILED, " + err + ". The old firmware is still installed.");
@@ -2537,7 +2536,7 @@ void setup() {
   }
   Serial.printf("Marker:  %s\n", FW_MARKER);       // also keeps the marker in the firmware file
   Serial.printf("USB:     %s\n", usbHostConnected() ? "connected to a computer" : "no computer seen (a wall charger is noticed from the battery voltage)");
-  Serial.printf("Online:  %s\n", !otaConfigured() ? "updates off (no signing key or manifest URL set)"
+  Serial.printf("Online:  %s\n", !otaConfigured() ? "updates off (no manifest URL set)"
                                  : S.homeSsid.length() ? ("ready, home WiFi " + S.homeSsid).c_str() : "ready, no home WiFi saved yet");
   {
     const esp_partition_t* run = esp_ota_get_running_partition();

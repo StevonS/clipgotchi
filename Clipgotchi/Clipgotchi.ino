@@ -771,7 +771,18 @@ void setClock(uint32_t epoch, int tz) {
 bool saverOn() { return S.saver && !onUsbOnly() && chargeState == CH_NONE && bPct < 20; }
 
 // ============================================================== drawing ======
+// Sends the finished picture to the screen, but only if it changed since the last
+// one. The pages redraw about 40 times a second; sending every copy wasted battery
+// and put a steady ripple on the screen's power.
+bool pushAlways = true;                                // set when the screen was reset or rotated
 void push() {
+  static uint16_t* last = (uint16_t*)ps_malloc(SCREEN_W * SCREEN_H * 2);   // none: always send
+  const size_t bytes = SCREEN_W * SCREEN_H * 2;
+  if (last) {
+    if (!pushAlways && memcmp(last, cv.getBuffer(), bytes) == 0) return;
+    memcpy(last, cv.getBuffer(), bytes);
+  }
+  pushAlways = false;
   tft.startWrite();
   tft.setAddrWindow(0, 0, SCREEN_W, SCREEN_H);
   tft.writePixels(cv.getBuffer(), SCREEN_W * SCREEN_H, true, false);
@@ -1094,7 +1105,7 @@ void drawSettings() {
   push();
 }
 
-void applyRotation() { tft.setRotation((TFT_ROTATION + (S.flip ? 2 : 0)) % 4); }
+void applyRotation() { tft.setRotation((TFT_ROTATION + (S.flip ? 2 : 0)) % 4); pushAlways = true; }
 
 void changeSetting(int i) {
   switch (i) {

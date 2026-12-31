@@ -2,6 +2,9 @@
 
 The version shows in Serial Monitor, in **Settings → Version**, and at the bottom of the WiFi upload page. Each zip is named after its version, for example `Clipgotchi-v0.9.0.zip`.
 
+## v0.17.1
+- The screen is only sent a new picture when something on it changed, instead of about 40 times a second. This saves some battery and may cure a slight, regular flicker in the backlight.
+
 ## v0.17.0
 - **OK wakes the player again, now from the button ladder.** VOL- (on D1) no longer does. The player goes back to sleep if BACK is what pulled the pin low; a very quick tap of BACK can still wake it.
 - **New default button layout:** BACK straight to GND, OK through 2.2k, NEXT through 4.7k, VOL+ through 10k, VOL- on D1. The firmware refuses to compile if OK is on a step that can't wake it.

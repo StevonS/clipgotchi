@@ -6,8 +6,8 @@
 #include <Arduino.h>
 
 // ---- Pins (match the wiring diagram) ---------------------------------------
-#define PIN_LADDER   D0   // vol-, vol+, back, next on one resistor ladder
-#define PIN_OK       D1   // the button on its own pin — also the only one that wakes from sleep
+#define PIN_LADDER   D0   // back, ok, next, vol+ on one resistor ladder
+#define PIN_OK       D1   // the button on its own pin (named PIN_OK because OK used to be here)
 #define DIRECT_BUTTON BDOWN  // what that button does: VOL- (your wiring). Default was BOK
 #define PIN_SPK      D2   // PWM audio -> 1k -> 2N3904 base
 #define PIN_BATT     D3   // battery divider (2 x 1M)
@@ -18,8 +18,8 @@
 #define PIN_SCK      D8
 #define PIN_MISO     D9   // "SO"
 #define PIN_MOSI     D10  // "SI"
-#define WAKE_GPIO    GPIO_NUM_2   // must be PIN_OK's GPIO number: D0=1 D1=2 D2=3 D3=4 D4=5 D5=6
-                                  // (only D0-D5 can wake the board; D6-D10 can't)
+// OK always wakes it from sleep, wherever it is wired: on its own pin (D1), or on
+// ladder step 0 or 1. Steps 2 and 3 don't pull the pin low enough to wake the chip.
 
 // ---- Display ---------------------------------------------------------------
 // The 3533 has had two screen panels. Newer boards (push-pull microSD slot) need
@@ -46,10 +46,10 @@
 // Rebinding: say which button you wired on each step. Use BDOWN (VOL-), BUP (VOL+),
 // BBACK, BNEXT, BOK, or BN for a step with no button. Each button should appear once
 // across the ladder and DIRECT_BUTTON.
-#define LADDER_STEP_0       BUP     // straight to GND: VOL+
-#define LADDER_STEP_1       BBACK   // through 2.2k: BACK
-#define LADDER_STEP_2       BOK     // through 4.7k: OK
-#define LADDER_STEP_3       BNEXT   // through 10k: NEXT
+#define LADDER_STEP_0       BBACK   // straight to GND: BACK
+#define LADDER_STEP_1       BOK     // through 2.2k: OK (wakes it from sleep)
+#define LADDER_STEP_2       BNEXT   // through 4.7k: NEXT
+#define LADDER_STEP_3       BUP     // through 10k: VOL+
 // Where one step ends and the next begins (mV). Only change these if your
 // resistors are different values; DEBUG_LADDER shows the real readings.
 #define LADDER_STEP0_MAX    300
@@ -62,7 +62,7 @@
 // Set a part to 0 until it is wired, so the firmware doesn't read a floating pin
 // (a floating D0 makes phantom button presses; a floating D3 can look like a flat
 // battery and keep sending it to sleep).
-#define HAS_BUTTON_LADDER  1   // VOL-, VOL+, BACK, NEXT on D0
+#define HAS_BUTTON_LADDER  1   // BACK, OK, NEXT, VOL+ on D0
 #define HAS_BATTERY_SENSE  1   // 2 x 1M divider on D3 (0 = assume USB power)
 #define SERIAL_CONTROLS    1   // press buttons from Serial Monitor: w s a d e, l = hold OK
 

@@ -83,7 +83,7 @@ struct Settings {
   uint8_t petOn    = 1;   // 0: a plain clip player
   uint8_t difficulty = 1; // 0 relaxed, 1 normal, 2 needy
   // screen and buttons
-  uint8_t flip     = 0;   // rotate 180 degrees
+  uint8_t flip     = 1;   // rotate 180 degrees (on by default: how the case holds the screen)
   uint8_t lock     = 0;   // ignore buttons during playback until BACK is held
   uint8_t clock    = 1;   // 0 off, 1 12-hour, 2 24-hour (shown once a phone has set the time)
   // sound
@@ -161,6 +161,10 @@ void drawBolt(int x, int y, uint16_t c);
 int batteryIcon(int x, int y);
 String battText();
 const char* onOff(uint8_t v);
+bool wakeOnLadder();
+int wakePin();
+void waitButtonsUp();
+void deepSleep();
 void drawBattery();
 void statusBar(const String& title);
 void homeBar(const String& name);
@@ -363,6 +367,21 @@ Btn readLadder() {
 }
 Btn rawBtn() { return digitalRead(PIN_OK) == LOW ? DIRECT_BUTTON : readLadder(); }
 
+// Which pin wakes the player: the one OK is on. On the ladder, OK pulls D0 to about
+// 0.6 V, which the sleeping chip sees as "low". So does the button wired straight to
+// GND, so setup() checks which one it was and goes back to sleep if it wasn't OK.
+bool wakeOnLadder() {
+  static_assert(DIRECT_BUTTON == BOK || !HAS_BUTTON_LADDER || LADDER_STEP_0 == BOK || LADDER_STEP_1 == BOK,
+                "OK must be on D1, or on ladder step 0 or 1, so it can wake the player");
+  return HAS_BUTTON_LADDER && DIRECT_BUTTON != BOK;
+}
+int wakePin() { return wakeOnLadder() ? PIN_LADDER : PIN_OK; }
+// Wait until every button has been up for 60 ms.
+void waitButtonsUp() {
+  uint32_t t = millis();
+  while (millis() - t < 60) { if (rawBtn() != BN) t = millis(); delay(5); }
+}
+
 Btn stableB = BN, lastRaw = BN;
 uint32_t rawSince = 0, pressAt = 0, lastRep = 0, lastInput = 0;
 bool longFired = false;
@@ -550,7 +569,7 @@ void loadState() {
   S.order    = prefs.getUChar("o", 0);    S.loopClip = prefs.getUChar("lp", 0);
   S.showTitle = prefs.getUChar("ti", 1);  S.favOnly = prefs.getUChar("fo", 0);
   S.listView = prefs.getUChar("lv", 0);   S.petOn  = prefs.getUChar("po", 1);
-  S.difficulty = prefs.getUChar("df", 1); S.flip   = prefs.getUChar("fl", 0);
+  S.difficulty = prefs.getUChar("df", 1); S.flip   = prefs.getUChar("fl2", 1);
   S.lock     = prefs.getUChar("lk", 0);   S.clock  = prefs.getUChar("ck", 1);
   S.maxVol   = prefs.getUChar("mv", 10);  S.wakeVol = prefs.getUChar("wv", 0);
   S.saver    = prefs.getUChar("sv", 1);   S.lowWarn = prefs.getUChar("lw", 1);
@@ -589,7 +608,7 @@ void saveState() {
   prefs.putUChar("o", S.order);     prefs.putUChar("lp", S.loopClip);
   prefs.putUChar("ti", S.showTitle); prefs.putUChar("fo", S.favOnly);
   prefs.putUChar("lv", S.listView); prefs.putUChar("po", S.petOn);
-  prefs.putUChar("df", S.difficulty); prefs.putUChar("fl", S.flip);
+  prefs.putUChar("df", S.difficulty); prefs.putUChar("fl2", S.flip);
   prefs.putUChar("lk", S.lock);     prefs.putUChar("ck", S.clock);
   prefs.putUChar("mv", S.maxVol);   prefs.putUChar("wv", S.wakeVol);
   prefs.putUChar("sv", S.saver);    prefs.putUChar("lw", S.lowWarn);
@@ -2458,11 +2477,16 @@ void enterSleep() {
   push();
   chirpSleep();
   delay(600);
-  while (digitalRead(PIN_OK) == LOW) delay(10);       // don't wake straight back up
+  waitButtonsUp();                                    // don't wake straight back up
 
   SD.end();
   SPI.end();
   ledcDetach(PIN_SPK);
+  deepSleep();
+}
+
+// Screen, SD and speaker off, then sleep until OK.
+void deepSleep() {
   pinMode(PIN_SPK, OUTPUT); digitalWrite(PIN_SPK, LOW);
   gpio_hold_en((gpio_num_t)PIN_SPK);
   // Float the bus so the unpowered screen/SD are not fed through their data pins.
@@ -2472,9 +2496,11 @@ void enterSleep() {
   gpio_hold_en((gpio_num_t)PIN_PWR);
   gpio_deep_sleep_hold_en();
 
-  esp_sleep_enable_ext0_wakeup(WAKE_GPIO, 0);
-  rtc_gpio_pullup_en(WAKE_GPIO);
-  rtc_gpio_pulldown_dis(WAKE_GPIO);
+  gpio_num_t wake = (gpio_num_t)wakePin();
+  esp_sleep_enable_ext0_wakeup(wake, 0);
+  if (wakeOnLadder()) rtc_gpio_pullup_dis(wake);       // the ladder has its own 10k; a second pull-up would lift OK's voltage
+  else                rtc_gpio_pullup_en(wake);
+  rtc_gpio_pulldown_dis(wake);
   esp_deep_sleep_start();
 }
 
@@ -2483,10 +2509,17 @@ void setup() {
   gpio_hold_dis((gpio_num_t)PIN_SPK);
   gpio_hold_dis((gpio_num_t)PIN_PWR);
   gpio_deep_sleep_hold_dis();
-  if (esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_EXT0) rtc_gpio_deinit(WAKE_GPIO);
+  pinMode(PIN_OK, INPUT_PULLUP);
+  if (esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_EXT0) {
+    rtc_gpio_deinit((gpio_num_t)wakePin());
+    if (wakeOnLadder()) {                              // was it OK? (a quick tap may already be over: count that as OK)
+      delay(5);
+      Btn b = readLadder();
+      if (b != BN && b != BOK) { delay(15); if (readLadder() == b) { waitButtonsUp(); deepSleep(); } }
+    }
+  }
 
   Serial.begin(115200);
-  pinMode(PIN_OK, INPUT_PULLUP);
   pinMode(PIN_PWR, OUTPUT); digitalWrite(PIN_PWR, LOW);     // power the screen + SD
   pinMode(PIN_SD_CS, OUTPUT); digitalWrite(PIN_SD_CS, HIGH);
   delay(60);
@@ -2556,7 +2589,7 @@ void setup() {
 #else
   Serial.println("Ladder:  off (HAS_BUTTON_LADDER 0)");
 #endif
-  Serial.printf("OK btn:  %s\n", digitalRead(PIN_OK) == LOW ? "PRESSED (check wiring if you aren't holding it)" : "released");
+  Serial.printf("D1 btn:  %s\n", digitalRead(PIN_OK) == LOW ? "PRESSED (check wiring if you aren't holding it)" : "released");
 #if SERIAL_CONTROLS
   Serial.println("Serial controls: w=VOL+/up  s=VOL-/down  a=BACK  d=NEXT  e=OK  l=hold OK (sleep)  A=hold BACK  D=hold NEXT");
 #endif

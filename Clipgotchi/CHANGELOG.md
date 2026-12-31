@@ -2,6 +2,12 @@
 
 The version shows in Serial Monitor, in **Settings → Version**, and at the bottom of the WiFi upload page. Each zip is named after its version, for example `Clipgotchi-v0.9.0.zip`.
 
+## v0.17.0
+- **OK wakes the player again, now from the button ladder.** VOL- (on D1) no longer does. The player goes back to sleep if BACK is what pulled the pin low; a very quick tap of BACK can still wake it.
+- **New default button layout:** BACK straight to GND, OK through 2.2k, NEXT through 4.7k, VOL+ through 10k, VOL- on D1. The firmware refuses to compile if OK is on a step that can't wake it.
+- **Flip screen is on by default.** Players that already had settings saved switch to flipped once too; turning it off in Settings is remembered.
+- Start-up report: the "OK btn" line is now "D1 btn".
+
 ## v0.16.0
 - **Online updates no longer need a signing key.** The player now checks GitHub's HTTPS certificate (using the Mozilla certificate list built into the ESP32 core) instead of a signature, so there's no keygen step and nothing secret to back up. The SHA-256, size, Clipgotchi marker and version checks stay. Keep two-factor sign-in on the GitHub account.
 - `update_key.h` is gone; `tools/make_update.py release` needs only Python 3 (no `cryptography` package), and `keygen` is removed.

@@ -26,7 +26,7 @@ The firmware runs with any mix of parts connected. In `config.h`:
 
 | Not wired yet | Set | What happens |
 |---|---|---|
-| VOL−, VOL+, BACK, NEXT ladder | `HAS_BUTTON_LADDER 0` | Those buttons are ignored. Otherwise the floating D0 pin makes phantom presses |
+| BACK, OK, NEXT, VOL+ ladder | `HAS_BUTTON_LADDER 0` | Those buttons are ignored. Otherwise the floating D0 pin makes phantom presses |
 | Battery divider (R8, R9) | `HAS_BATTERY_SENSE 0` | It assumes USB power. Otherwise a floating D3 can look like a flat battery and keep putting it to sleep |
 | Screen | nothing | Everything still runs, with no picture |
 | SD card | nothing | It shows "No SD card" |
@@ -36,7 +36,7 @@ The firmware runs with any mix of parts connected. In `config.h`:
 
 **Serial Monitor** (115200 baud) shows a start-up report: PSRAM, SD card, battery and button readings. With `SERIAL_CONTROLS 1` you can type to press buttons that aren't wired yet: `w` VOL+/up, `s` VOL−/down, `a` BACK, `d` NEXT, `e` OK, `l` hold OK (sleep), `?` help.
 
-**Sleep:** only the OK button can wake it. Until OK is wired, press the reset button on the XIAO to wake it. Set *Sleep after* to 5 min so it doesn't keep dozing off while you work.
+**Sleep:** only the OK button can wake it. It must be on D1 or on ladder step 0 or 1 (straight to GND or through 2.2k). Until OK is wired, press the reset button on the XIAO to wake it. Set *Sleep after* to 5 min so it doesn't keep dozing off while you work.
 
 **If an upload fails because the board is asleep:** press OK or reset, then upload again. If that doesn't work, hold the XIAO's BOOT button while plugging in USB.
 
@@ -88,7 +88,7 @@ OK, BACK and NEXT act when you let go, so holding them can do something else. It
 | Wake volume | *Last* keeps the volume you left it at; a number always wakes at that volume. |
 | 8-bit sound, Beeps | Extra crunch; the button chirps. |
 | Quality, Tint | Colour, Greyscale or Mono, with a Neutral, Pocket (green) or Amber tint. Applied while playing. |
-| Flip screen | Turns the picture upside down, for holding it (or building the case) the other way round. |
+| Flip screen | Turns the picture upside down, for holding it (or building the case) the other way round. On by default. |
 | Clip list | *List* of titles, or *Previews*: one clip at a time as a still from about a second in. |
 | Play order | A–Z, Newest first, or Shuffle (every clip once before any repeats). |
 | Stars only | Random, auto-next and shuffle only pick starred clips. |
